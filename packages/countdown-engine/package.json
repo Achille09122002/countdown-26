@@ -1,0 +1,9 @@
+{
+  "name": "countdown-engine",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.ts",
+    "./math": "./math.ts"
+  }
+}
