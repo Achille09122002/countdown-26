@@ -1,7 +1,16 @@
 import { createEngine } from "countdown-engine";
 
-const { renderer, input, math, run, finish } = createEngine();
+const SON_CRACK = "assets/CRACKPLANETE.wav";
+const VOLUME_CRACK = 1;
+const SON_EXPLOSION = "assets/EXPLOSION.wav";
+const VOLUME_EXPLOSION = 1;
+const IMPACT_EXPLOSION = 0.47;
+
+const { renderer, input, math, run, finish, audio } = createEngine();
 const { ctx, canvas } = renderer;
+const crack = await audio.load(SON_CRACK);
+const explosion = await audio.load(SON_EXPLOSION);
+let boum = null;
 let etape = "soleil";
 let luneX = 0;
 let luneY = 0;
@@ -11,6 +20,7 @@ let tenue = false;
 let progression = 0;
 let temps = 0;
 let morceaux = [];
+let fissures = [];
 run(update);
 
 function update(dt) {
@@ -49,12 +59,16 @@ function update(dt) {
         morceaux = casser(rayonLune);
         etape = "fin";
         temps = 0;
+        crack.play({ volume: VOLUME_CRACK });
       }
     }
     const distance = math.dist(luneX, luneY, cx, cy);
     progression = math.mapClamped(distance, rayon * 3, 0, 0, 1);
-  } else if (temps > 4.4) {
-    finish();
+  } else {
+    if (boum === null && temps > 2.5 - IMPACT_EXPLOSION) {
+      boum = explosion.play({ volume: VOLUME_EXPLOSION });
+    }
+    if (temps > 4) finir();
   }
 
   const tailleMax = (math.len(cx, cy) / rayon) * 1.1;
@@ -121,14 +135,18 @@ function update(dt) {
     ctx.strokeStyle = "#FFD98A";
     ctx.shadowColor = "#FFC46B";
     ctx.shadowBlur = 20;
-    ctx.lineWidth = rayon * 0.015 * (1 + temps);
-    const nb = Math.floor(Math.min(temps / 2.2, 1) * 8);
-    for (const m of morceaux.slice(0, nb)) {
-      ctx.beginPath();
-      for (const p of m.points.slice(0, 3)) {
-        ctx.lineTo(x + m.x + p.x, y + m.y + p.y);
+    ctx.lineCap = "round";
+    for (const f of fissures) {
+      const fin = math.mapClamped(temps, f.debut, f.debut + 0.8, 0, 16);
+      for (let j = 0; j < Math.floor(fin); j++) {
+        const a = f.points[j];
+        const b = f.points[j + 1];
+        ctx.lineWidth = rayon * 0.012 * f.largeur * (1 - j / 17) * (1 + temps);
+        ctx.beginPath();
+        ctx.moveTo(x + a.x, y + a.y);
+        ctx.lineTo(x + b.x, y + b.y);
+        ctx.stroke();
       }
-      ctx.stroke();
     }
     ctx.restore();
   }
@@ -170,6 +188,7 @@ function update(dt) {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.globalAlpha = 1;
   }
+  blanc(dt);
 }
 
 function casser(r) {
@@ -178,19 +197,33 @@ function casser(r) {
   for (let i = 0; i < n; i++) {
     angles.push(((i + Math.random() * 0.6) / n) * 2 * Math.PI);
   }
-  const fissures = angles.map((a) => [
-    { x: 0, y: 0 },
-    polaire(a + (Math.random() - 0.5) * 0.5, r * 0.5),
-    polaire(a, r),
-  ]);
+  const origine = polaire(Math.random() * 2 * Math.PI, r * 0.15);
+  const principales = angles.map((a) => {
+    const bout = polaire(a, r);
+    return zigzag(origine.x, origine.y, bout.x, bout.y);
+  });
+  fissures = principales.map((p, i) => ({
+    points: p,
+    debut: i * 0.2,
+    largeur: 1,
+  }));
+  for (let i = 0; i < n; i++) {
+    const p = principales[i][3 + Math.floor(Math.random() * 6)];
+    const cote = Math.random() < 0.5 ? -1 : 1;
+    const d = polaire(angles[i] + cote * (0.4 + Math.random() * 0.5), r * 0.3);
+    fissures.push({
+      points: zigzag(p.x, p.y, p.x + d.x, p.y + d.y),
+      debut: i * 0.2 + 0.4,
+      largeur: 0.5,
+    });
+  }
   const liste = angles.map((a1, i) => {
     const a2 = i < n - 1 ? angles[i + 1] : angles[0] + 2 * Math.PI;
-    const suivante = fissures[(i + 1) % n];
-    const points = [...fissures[i]];
+    const points = [...principales[i]];
     for (let k = 1; k < 6; k++) {
       points.push(polaire(a1 + ((a2 - a1) * k) / 6, r));
     }
-    points.push(suivante[2], suivante[1]);
+    points.push(...[...principales[(i + 1) % n]].reverse());
     const milieu = (a1 + a2) / 2;
     const c = polaire(milieu, r * 0.55);
     const relatifs = points.map((p) => ({ x: p.x - c.x, y: p.y - c.y }));
@@ -222,6 +255,48 @@ function morceau(points, c, angle, vitesse, vrot) {
   };
 }
 
+function zigzag(x1, y1, x2, y2) {
+  let points = [
+    { x: x1, y: y1 },
+    { x: x2, y: y2 },
+  ];
+  let ecart = math.dist(x1, y1, x2, y2) * 0.3;
+  for (let n = 0; n < 4; n++) {
+    const nouveaux = [points[0]];
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1];
+      const b = points[i];
+      nouveaux.push({
+        x: (a.x + b.x) / 2 + (Math.random() - 0.5) * ecart,
+        y: (a.y + b.y) / 2 + (Math.random() - 0.5) * ecart,
+      });
+      nouveaux.push(b);
+    }
+    points = nouveaux;
+    ecart = ecart / 2;
+  }
+  return points;
+}
+
 function polaire(a, d) {
   return { x: Math.cos(a) * d, y: Math.sin(a) * d };
+}
+
+let blancDebut = 1;
+let blancFin = -1;
+
+function finir() {
+  if (blancFin < 0) blancFin = 0;
+}
+
+function blanc(dt) {
+  blancDebut = Math.max(0, blancDebut - dt);
+  if (blancFin >= 0) blancFin += dt;
+  const voile = Math.min(1, Math.max(blancDebut, blancFin));
+  ctx.fillStyle = "white";
+  ctx.globalAlpha = voile;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.globalAlpha = 1;
+  if (boum !== null) boum.setVolume(VOLUME_EXPLOSION * (1 - voile));
+  if (blancFin >= 1) finish();
 }

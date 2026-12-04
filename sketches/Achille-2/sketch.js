@@ -1,7 +1,15 @@
 import { createEngine } from "countdown-engine";
 
-const { renderer, input, math, run, finish } = createEngine();
+const SON = "assets/AVION.wav";
+const VOLUME = 0.2;
+const SON_PILOTE = "assets/PILOTE.wav";
+const VOLUME_PILOTE = 1;
+
+const { renderer, input, math, run, finish, audio } = createEngine();
 const { ctx, canvas } = renderer;
+const son = await audio.load({ src: SON, loop: true });
+const musique = son.play({ volume: 0 });
+const pilote = await audio.load(SON_PILOTE);
 const avion = new Image();
 avion.src = "assets/AVION.svg";
 
@@ -25,7 +33,6 @@ for (let i = 0; i < 3; i++) {
 }
 const morceaux = [
   {
-    // la boucle du haut
     droite: [
       { x: -0.39, y: 0 },
       { x: -0.35, y: -0.15 },
@@ -50,7 +57,6 @@ const morceaux = [
     ],
   },
   {
-    // la diagonale
     droite: [
       { x: -0.47, y: 0.59 },
       { x: -0.35, y: 0.5 },
@@ -63,7 +69,6 @@ const morceaux = [
     ],
   },
   {
-    // la barre du bas
     droite: [
       { x: -0.5, y: 0.5 },
       { x: -0.35, y: 0.5 },
@@ -169,6 +174,7 @@ function update(dt) {
         a.morceau = a.sens > 0 ? m.droite : m.gauche;
         a.cible = 0;
         morceauSuivant++;
+        pilote.play({ volume: VOLUME_PILOTE });
         break;
       }
     }
@@ -191,13 +197,11 @@ function update(dt) {
         }
       }
     } else {
-      // vol à l'horizontale, toujours dans son propre sens
       const horizontal = a.sens > 0 ? 0 : Math.PI;
       a.angle = math.lerpAngleRad(a.angle, horizontal, dt * 1.5);
     }
 
-    // son morceau est fait : il remet les gaz pour partir
-    if (a.fini) a.vitesse += canvas.width * 0.05 * dt;
+    if (a.fini) a.vitesse += canvas.width * 0.01 * dt;
 
     a.x += Math.cos(a.angle) * a.vitesse * dt;
     a.y += Math.sin(a.angle) * a.vitesse * dt;
@@ -242,21 +246,25 @@ function update(dt) {
       if (a.y > canvas.height + largeur) a.y = -largeur;
     }
   }
-  if (avions.every((a) => a.parti)) finish();
-  let blancDebut = 1;
-  let blancFin = -1;
+  if (avions.every((a) => a.parti)) finir();
+  blanc(dt);
+}
 
-  function finir() {
-    if (blancFin < 0) blancFin = 0;
-  }
+let blancDebut = 1;
+let blancFin = -1;
 
-  function blanc(dt) {
-    blancDebut = Math.max(0, blancDebut - dt);
-    if (blancFin >= 0) blancFin += dt;
-    ctx.fillStyle = "white";
-    ctx.globalAlpha = Math.min(1, Math.max(blancDebut, blancFin));
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.globalAlpha = 1;
-    if (blancFin >= 1) finish();
-  }
+function finir() {
+  if (blancFin < 0) blancFin = 0;
+}
+
+function blanc(dt) {
+  blancDebut = Math.max(0, blancDebut - dt);
+  if (blancFin >= 0) blancFin += dt;
+  const voile = Math.min(1, Math.max(blancDebut, blancFin));
+  ctx.fillStyle = "white";
+  ctx.globalAlpha = voile;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.globalAlpha = 1;
+  musique.setVolume(VOLUME * (1 - voile));
+  if (blancFin >= 1) finish();
 }

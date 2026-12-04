@@ -1,7 +1,29 @@
 import { createEngine } from "countdown-engine";
 
-const { renderer, input, math, run, finish } = createEngine();
+const SON = "assets/PLUIE.wav";
+const VOLUME = 0.2;
+const SON_FEU = "assets/FEU.wav";
+const VOLUME_FEU = 1;
+const SONS_FOUDRE = [
+  "assets/FOUDRE1.wav",
+  "assets/FOUDRE2.wav",
+  "assets/FOUDRE3.wav",
+];
+const VOLUME_FOUDRE = 0.6;
+const LATENCE_FOUDRE = 300;
+const SON_FAAH = "assets/FAAH.mp3";
+const VOLUME_FAAH = 0;
+
+const { renderer, input, math, run, finish, audio } = createEngine();
 const { ctx, canvas } = renderer;
+const son = await audio.load({ src: SON, loop: true });
+const musique = son.play({ volume: 0 });
+const sonFeu = await audio.load({ src: SON_FEU, loop: true });
+const feu = sonFeu.play({ volume: 0 });
+const foudres = [];
+for (const s of SONS_FOUDRE) foudres.push(await audio.load(s));
+let derniereFoudre = -1;
+const faah = await audio.load(SON_FAAH);
 run(update);
 const gouttes = [];
 
@@ -172,6 +194,9 @@ function update(dt) {
       cibleX = (a.x + b.x) / 2;
       cibleY = (a.y + b.y) / 2;
       brulures.push(creerBrulure(m));
+      if (brulures.length === morceaux1.length) {
+        setTimeout(() => faah.play({ volume: VOLUME_FAAH }), LATENCE_FOUDRE);
+      }
     }
 
     const departX = cibleX + (Math.random() - 0.5) * 400;
@@ -188,6 +213,11 @@ function update(dt) {
     }
 
     eclair = { points: points, branches: branches, vie: 1 };
+    let n = Math.floor(Math.random() * foudres.length);
+    if (n === derniereFoudre) n = (n + 1) % foudres.length;
+    derniereFoudre = n;
+    const foudre = foudres[n];
+    setTimeout(() => foudre.play({ volume: VOLUME_FOUDRE }), LATENCE_FOUDRE);
   }
 
   ctx.drawImage(calque, 0, 0);
@@ -195,7 +225,7 @@ function update(dt) {
 
   if (brulures.length === morceaux1.length) {
     tempsFin += dt;
-    if (tempsFin > 3) finish();
+    if (tempsFin > 5) finir();
   }
 
   if (eclair !== null) {
@@ -235,20 +265,25 @@ function update(dt) {
       g.x = Math.random() * canvas.width;
     }
   }
-  let blancDebut = 1;
-  let blancFin = -1;
+  blanc(dt);
+}
 
-  function finir() {
-    if (blancFin < 0) blancFin = 0;
-  }
+let blancDebut = 1;
+let blancFin = -1;
 
-  function blanc(dt) {
-    blancDebut = Math.max(0, blancDebut - dt);
-    if (blancFin >= 0) blancFin += dt;
-    ctx.fillStyle = "white";
-    ctx.globalAlpha = Math.min(1, Math.max(blancDebut, blancFin));
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.globalAlpha = 1;
-    if (blancFin >= 1) finish();
-  }
+function finir() {
+  if (blancFin < 0) blancFin = 0;
+}
+
+function blanc(dt) {
+  blancDebut = Math.max(0, blancDebut - dt);
+  if (blancFin >= 0) blancFin += dt;
+  const voile = Math.min(1, Math.max(blancDebut, blancFin));
+  ctx.fillStyle = "white";
+  ctx.globalAlpha = voile;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.globalAlpha = 1;
+  musique.setVolume(VOLUME * (1 - voile));
+  feu.setVolume(brulures.length > 0 ? VOLUME_FEU * (1 - voile) : 0);
+  if (blancFin >= 1) finish();
 }

@@ -1,7 +1,12 @@
 import { createEngine } from "countdown-engine";
 
-const { renderer, input, math, run, finish } = createEngine();
+const SON = "assets/NUIT.wav";
+const VOLUME = 0.4;
+
+const { renderer, input, math, run, finish, audio } = createEngine();
 const { ctx, canvas } = renderer;
+const son = await audio.load({ src: SON, loop: true });
+const musique = son.play({ volume: 0 });
 
 const points = [
   { x: -0.28, y: -0.48 },
@@ -133,9 +138,11 @@ function finir() {
 function blanc(dt) {
   blancDebut = Math.max(0, blancDebut - dt);
   if (blancFin >= 0) blancFin += dt;
+  const voile = Math.min(1, Math.max(blancDebut, blancFin));
   ctx.fillStyle = "white";
-  ctx.globalAlpha = Math.min(1, Math.max(blancDebut, blancFin));
+  ctx.globalAlpha = voile;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.globalAlpha = 1;
+  musique.setVolume(VOLUME * (1 - voile));
   if (blancFin >= 1) finish();
 }
